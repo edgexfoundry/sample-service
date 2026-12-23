@@ -7,7 +7,7 @@
 package main
 
 import (
-	"github.com/edgexfoundry/device-sdk-go/pkg/startup"
+	"github.com/edgexfoundry/device-sdk-go/v4/pkg/startup"
 	"github.com/edgexfoundry/sample-service"
 	"github.com/edgexfoundry/sample-service/driver"
 )

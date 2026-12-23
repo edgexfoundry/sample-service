@@ -12,7 +12,10 @@ DOCKERS=docker_sample_service_go
 VERSION=$(shell cat ./VERSION 2>/dev/null || echo 0.0.0)
 GIT_SHA=$(shell git rev-parse HEAD)
 
-GOFLAGS=-ldflags "-X github.com/edgexfoundry/sample-service.Version=$(VERSION)"
+SDKVERSION=$(shell awk '$$1 == "github.com/edgexfoundry/device-sdk-go/v4" {print $$2}' ./go.mod)
+
+GOFLAGS=-ldflags "-X github.com/edgexfoundry/sample-service.Version=$(VERSION) \
+                  -X github.com/edgexfoundry/device-sdk-go/v4/internal/common.SDKVersion=$(SDKVERSION)"
 
 GOTESTFLAGS ?=-race
 

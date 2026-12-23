@@ -1,0 +1,45 @@
+name: sample-service
+manufacturer: Intel
+model: Sample Service - DevOps WG
+labels:
+  - sample-service-example
+description: Example of a Sample Service for the DevOps working group.
+
+deviceResources:
+  - name: RandomValue_Int8
+    description: Generate random int8 value
+    properties:
+      valueType: Int8
+      readWrite: R
+      minimum: -128
+      maximum: 127
+      units: random int8 value
+  - name: Min_Int8
+    description: Minimum of random int8 value
+    properties:
+      valueType: Int8
+      readWrite: W
+      minimum: -128
+      maximum: 127
+      defaultValue: "-128"
+      units: random int8 minimum value
+  - name: Max_Int8
+    description: Maximum of random int8 value
+    properties:
+      valueType: Int8
+      readWrite: W
+      minimum: -128
+      maximum: 127
+      defaultValue: "127"
+      units: random int8 maximum value
+
+deviceCommands:
+  - name: GenerateRandomValue_Int8
+    readWrite: R
+    resourceOperations:
+      - deviceResource: RandomValue_Int8
+  - name: RandomRange_Int8
+    readWrite: W
+    resourceOperations:
+      - deviceResource: Min_Int8
+      - deviceResource: Max_Int8

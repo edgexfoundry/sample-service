@@ -1,0 +1,15 @@
+Writable:
+  LogLevel: INFO
+
+Service:
+  Host: localhost
+  Port: 49999
+  StartupMsg: Sample Service started
+
+MessageBus:
+  Optional:
+    ClientId: sample-service
+
+Device:
+  ProfilesDir: ./res/profiles
+  DevicesDir: ./res/devices

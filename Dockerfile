@@ -14,7 +14,7 @@
 # limitations under the License.
 #
 
-ARG BASE=golang:1.21-alpine3.18
+ARG BASE=golang:1.27-alpine3.24
 FROM ${BASE} AS builder
 
 ARG ALPINE_PKG_BASE="build-base git openssh-client"
@@ -34,7 +34,7 @@ COPY . .
 ARG MAKE='make build'
 RUN $MAKE
 
-FROM alpine:3.18
+FROM alpine:3.24
 
 LABEL license='SPDX-License-Identifier: Apache-2.0' \
   copyright='Copyright (c) 2023: Intel'
@@ -46,4 +46,5 @@ COPY --from=builder /sample-service/cmd /
 COPY --from=builder /sample-service/LICENSE /
 COPY --from=builder /sample-service/Attribution.txt /
 
-ENTRYPOINT ["/sample-service","--cp=consul://edgex-core-consul:8500","--confdir=/res","--registry"]
+ENTRYPOINT ["/sample-service"]
+CMD ["-cp=keeper.http://edgex-core-keeper:59890", "--registry"]
