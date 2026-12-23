@@ -2,18 +2,18 @@ package driver
 
 import (
 	"testing"
-	"time"
 
-	dsModels "github.com/edgexfoundry/device-sdk-go/pkg/models"
-	"github.com/edgexfoundry/go-mod-core-contracts/clients/logger"
-	"github.com/edgexfoundry/go-mod-core-contracts/models"
+	dsModels "github.com/edgexfoundry/device-sdk-go/v4/pkg/models"
+	"github.com/edgexfoundry/go-mod-core-contracts/v4/clients/logger"
+	"github.com/edgexfoundry/go-mod-core-contracts/v4/common"
+	"github.com/edgexfoundry/go-mod-core-contracts/v4/models"
 )
 
 var d *RandomDriver
 
 func init() {
 	d = new(RandomDriver)
-	d.lc = logger.NewClient("devicerandom", false, "", "DEBUG")
+	d.lc = logger.NewClient("devicerandom", "DEBUG")
 }
 
 func TestHandleReadCommands(t *testing.T) {
@@ -28,15 +28,15 @@ func TestHandleReadCommands(t *testing.T) {
 	requests := []dsModels.CommandRequest{
 		{
 			DeviceResourceName: "RandomValue_Int8",
-			Type:               dsModels.Int8,
+			Type:               common.ValueTypeInt8,
 		},
 		{
 			DeviceResourceName: "RandomValue_Int16",
-			Type:               dsModels.Int16,
+			Type:               common.ValueTypeInt16,
 		},
 		{
 			DeviceResourceName: "RandomValue_Int32",
-			Type:               dsModels.Int32,
+			Type:               common.ValueTypeInt32,
 		},
 	}
 
@@ -51,7 +51,7 @@ func TestHandleReadCommands(t *testing.T) {
 	if res[0].DeviceResourceName != "RandomValue_Int8" || res[1].DeviceResourceName != "RandomValue_Int16" || res[2].DeviceResourceName != "RandomValue_Int32" {
 		t.Fatalf("Unexpected test result. Wrong resource object.")
 	}
-	if res[0].Type != dsModels.Int8 || res[1].Type != dsModels.Int16 || res[2].Type != dsModels.Int32 {
+	if res[0].Type != common.ValueTypeInt8 || res[1].Type != common.ValueTypeInt16 || res[2].Type != common.ValueTypeInt32 {
 		t.Fatalf("Unexpected test result. Wrong value type.")
 	}
 }
@@ -66,8 +66,7 @@ func TestHandleWriteCommands(t *testing.T) {
 	}
 	var requests []dsModels.CommandRequest
 
-	now := time.Now().UnixNano()
-	cv, err := dsModels.NewInt8Value("Max_Int8", now, int8(127))
+	cv, err := dsModels.NewCommandValue("Max_Int8", common.ValueTypeInt8, int8(127))
 	if err != nil {
 		t.Fatalf("Failed to create command value, %v", err)
 	}

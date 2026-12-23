@@ -14,243 +14,143 @@
 # limitations under the License.
 #
 
-# NOTE:  this Docker Compose file does not contain the security services - namely the API Gateway
-# and Secret Store
+
+# Minimal EdgeX 4.0 (palau) stack to try the sample service. It does not contain the security services.
+# For the full stack see https://github.com/edgexfoundry/edgex-compose
 
 # **Not for production use**
 
-version: '3.4'
+name: sample-service
 
-# all common shared environment variables defined here:
-x-common-env-variables: &common-variables
-  EDGEX_SECURITY_SECRET_STORE: "false"
-  Registry_Host: edgex-core-consul
-  Clients_CoreData_Host: edgex-core-data
-  Clients_Data_Host: edgex-core-data # For device Services
-  Clients_Notifications_Host: edgex-support-notifications
-  Clients_Metadata_Host: edgex-core-metadata
-  Clients_Command_Host: edgex-core-command
-  Clients_Scheduler_Host: edgex-support-scheduler
-  Clients_RulesEngine_Host: edgex-kuiper
-  Clients_VirtualDevice_Host: edgex-device-virtual
-  Databases_Primary_Host: edgex-redis
-  # Required in case old configuration from previous release used.
-  # Change to "true" if re-enabling logging service for remote logging
-  Logging_EnableRemote: "false"
-  #  Clients_Logging_Host: edgex-support-logging # un-comment if re-enabling logging service for remote logging
-
-volumes:
-  db-data:
-  log-data:
-  consul-config:
-  consul-data:
+x-edgex-service: &edgex-service
+  restart: always
+  networks:
+    - edgex-network
+  command: ["-cp=keeper.http://edgex-core-keeper:59890", "--registry"]
 
 services:
-  consul:
-    image: edgexfoundry/docker-edgex-consul:1.2.0
-    ports:
-      - "127.0.0.1:8400:8400"
-      - "127.0.0.1:8500:8500"
-    container_name: edgex-core-consul
-    hostname: edgex-core-consul
-    networks:
-      - edgex-network
-    volumes:
-      - consul-config:/consul/config:z
-      - consul-data:/consul/data:z
-    environment: 
-      - EDGEX_DB=redis
-      - EDGEX_SECURE=false
-
-  redis:
-    image: redis:5.0.8-alpine
-    ports:
-      - "127.0.0.1:6379:6379"
-    container_name: edgex-redis
-    hostname: edgex-redis
+  database:
+    image: postgres:16.3-alpine
+    container_name: edgex-postgres
+    hostname: edgex-postgres
+    restart: always
     networks:
       - edgex-network
     environment:
-      <<: *common-variables
+      POSTGRES_DB: edgex_db
+      POSTGRES_PASSWORD: postgres
     volumes:
-      - db-data:/data:z
+      - db-data:/var/lib/postgresql/data
 
-  system:
-    image: edgexfoundry/docker-sys-mgmt-agent-go:1.2.1
-    ports:
-      - "127.0.0.1:48090:48090"
-    container_name: edgex-sys-mgmt-agent
-    hostname: edgex-sys-mgmt-agent
+  mqtt-broker:
+    image: eclipse-mosquitto:2.0.22
+    container_name: edgex-mqtt-broker
+    hostname: edgex-mqtt-broker
+    restart: always
     networks:
       - edgex-network
+    command: ["/usr/sbin/mosquitto", "-c", "/mosquitto-no-auth.conf"]
+
+  core-keeper:
+    image: edgexfoundry/core-keeper:4.0.2
+    container_name: edgex-core-keeper
+    hostname: edgex-core-keeper
+    restart: always
+    networks:
+      - edgex-network
+    ports:
+      - "127.0.0.1:59890:59890"
     environment:
-      <<: *common-variables
-      Service_Host: edgex-sys-mgmt-agent
-      ExecutorPath: /sys-mgmt-executor
-      MetricsMechanism: executor
-    volumes:
-      - /var/run/docker.sock:/var/run/docker.sock:z
+      EDGEX_SECURITY_SECRET_STORE: "false"
+      SERVICE_HOST: edgex-core-keeper
+      DATABASE_HOST: edgex-postgres
+      MESSAGEBUS_TYPE: mqtt
+      MESSAGEBUS_PROTOCOL: tcp
+      MESSAGEBUS_HOST: edgex-mqtt-broker
+      MESSAGEBUS_PORT: "1883"
+      MESSAGEBUS_AUTHMODE: none
+      MESSAGEBUS_SECRETNAME: ""
     depends_on:
-      - consul
-#      - logging  # uncomment if re-enabled remote logging
-      - scheduler
-      - notifications
-      - metadata
-      - data
-      - command
+      - database
+      - mqtt-broker
 
-  notifications:
-    image: edgexfoundry/docker-support-notifications-go:1.2.1
-    ports:
-      - "127.0.0.1:48060:48060"
-    container_name: edgex-support-notifications
-    hostname: edgex-support-notifications
+  # Pushes the common configuration that all services wait for
+  core-common-config-bootstrapper:
+    image: edgexfoundry/core-common-config-bootstrapper:4.0.2
+    container_name: edgex-core-common-config-bootstrapper
+    hostname: edgex-core-common-config-bootstrapper
     networks:
       - edgex-network
+    command: ["/core-common-config-bootstrapper", "-cp=keeper.http://edgex-core-keeper:59890", "--registry"]
     environment:
-      <<: *common-variables
-      Service_Host: edgex-support-notifications
+      EDGEX_SECURITY_SECRET_STORE: "false"
+      ALL_SERVICES_DATABASE_HOST: edgex-postgres
+      ALL_SERVICES_MESSAGEBUS_HOST: edgex-mqtt-broker
+      ALL_SERVICES_REGISTRY_HOST: edgex-core-keeper
+      APP_SERVICES_CLIENTS_CORE_METADATA_HOST: edgex-core-metadata
+      DEVICE_SERVICES_CLIENTS_CORE_METADATA_HOST: edgex-core-metadata
     depends_on:
-      - consul
-#      - logging  # uncomment if re-enabled remote logging
-      - redis
+      - core-keeper
 
-  metadata:
-    image: edgexfoundry/docker-core-metadata-go:1.2.1
-    ports:
-      - "127.0.0.1:48081:48081"
+  core-metadata:
+    <<: *edgex-service
+    image: edgexfoundry/core-metadata:4.0.2
     container_name: edgex-core-metadata
     hostname: edgex-core-metadata
-    networks:
-      - edgex-network
-    environment:
-      <<: *common-variables
-      Service_Host: edgex-core-metadata
-      Service_Timeout: "20000"
-      Notifications_Sender: edgex-core-metadata
-    depends_on:
-      - consul
-#      - logging  # uncomment if re-enabled remote logging
-      - redis
-      - notifications
-
-  data:
-    image: edgexfoundry/docker-core-data-go:1.2.1
     ports:
-      - "127.0.0.1:48080:48080"
-      - "127.0.0.1:5563:5563"
+      - "127.0.0.1:59881:59881"
+    environment:
+      EDGEX_SECURITY_SECRET_STORE: "false"
+      SERVICE_HOST: edgex-core-metadata
+    depends_on:
+      - core-common-config-bootstrapper
+
+  core-data:
+    <<: *edgex-service
+    image: edgexfoundry/core-data:4.0.2
     container_name: edgex-core-data
     hostname: edgex-core-data
-    networks:
-      - edgex-network
-    environment:
-      <<: *common-variables
-      Service_Host: edgex-core-data
-    depends_on:
-      - consul
-#      - logging  # uncomment if re-enabled remote logging
-      - redis
-      - metadata
-
-  command:
-    image: edgexfoundry/docker-core-command-go:1.2.1
     ports:
-      - "127.0.0.1:48082:48082"
+      - "127.0.0.1:59880:59880"
+    environment:
+      EDGEX_SECURITY_SECRET_STORE: "false"
+      SERVICE_HOST: edgex-core-data
+    depends_on:
+      - core-common-config-bootstrapper
+
+  core-command:
+    <<: *edgex-service
+    image: edgexfoundry/core-command:4.0.2
     container_name: edgex-core-command
     hostname: edgex-core-command
-    networks:
-      - edgex-network
-    environment:
-      <<: *common-variables
-      Service_Host: edgex-core-command
-    depends_on:
-      - consul
-#      - logging  # uncomment if re-enabled remote logging
-      - redis
-      - metadata
-
-  scheduler:
-    image: edgexfoundry/docker-support-scheduler-go:1.2.1
     ports:
-      - "127.0.0.1:48085:48085"
-    container_name: edgex-support-scheduler
-    hostname: edgex-support-scheduler
-    networks:
-      - edgex-network
+      - "127.0.0.1:59882:59882"
     environment:
-      <<: *common-variables
-      Service_Host: edgex-support-scheduler
-      IntervalActions_ScrubPushed_Host: edgex-core-data
-      IntervalActions_ScrubAged_Host: edgex-core-data
+      EDGEX_SECURITY_SECRET_STORE: "false"
+      SERVICE_HOST: edgex-core-command
+      EXTERNALMQTT_URL: tcp://edgex-mqtt-broker:1883
     depends_on:
-      - consul
-#      - logging  # uncomment if re-enabled remote logging
-      - redis
+      - core-metadata
 
-  app-service-rules:
-    image: edgexfoundry/docker-app-service-configurable:1.2.0
-    ports:
-      - "127.0.0.1:48100:48100"
-    container_name: edgex-app-service-configurable-rules
-    hostname: edgex-app-service-configurable-rules
-    networks:
-      - edgex-network
-    environment:
-      <<: *common-variables
-      edgex_profile: rules-engine
-      Service_Host: edgex-app-service-configurable-rules
-      Service_Port: 48100
-      MessageBus_SubscribeHost_Host: edgex-core-data
-      Binding_PublishTopic: events
-    depends_on:
-      - consul
-#      - logging  # uncomment if re-enabled remote logging
-      - data
-
-  rulesengine:
-    image: emqx/kuiper:0.4.2-alpine
-    ports:
-      - "127.0.0.1:48075:48075"
-      - "127.0.0.1:20498:20498"
-    container_name: edgex-kuiper
-    hostname: edgex-kuiper
-    networks:
-      - edgex-network
-    environment:
-      # KUIPER_DEBUG: "true"
-      KUIPER_CONSOLE_LOG: "true"
-      KUIPER_REST_PORT: 48075
-      EDGEX_SERVER: edgex-app-service-configurable-rules
-      EDGEX_SERVICE_SERVER: http://edgex-core-data:48080
-      EDGEX_TOPIC: events
-      EDGEX_PROTOCOL: tcp
-      EDGEX_PORT: 5566
-    depends_on:
-      - app-service-rules
-
-
-#################################################################
-# Device Services
-#################################################################
-
-
-
+  # Built with "make docker"
   sample-service:
+    <<: *edgex-service
     image: edgexfoundry/docker-sample-service-go:0.0.0-dev
-    ports:
-      - "127.0.0.1:49999:49999"
     container_name: sample-service
     hostname: sample-service
-    networks:
-      - edgex-network
+    ports:
+      - "127.0.0.1:49999:49999"
     environment:
-      <<: *common-variables
-      Service_Host: sample-service
+      EDGEX_SECURITY_SECRET_STORE: "false"
+      SERVICE_HOST: sample-service
     depends_on:
-      - data
-      - command
-
+      - core-metadata
+      - core-data
+      - core-command
 
 networks:
   edgex-network:
-    driver: "bridge"
+    driver: bridge
+
+volumes:
+  db-data:

@@ -10,11 +10,12 @@ package driver
 import (
 	"fmt"
 	"sync"
-	"time"
 
-	dsModels "github.com/edgexfoundry/device-sdk-go/pkg/models"
-	"github.com/edgexfoundry/go-mod-core-contracts/clients/logger"
-	"github.com/edgexfoundry/go-mod-core-contracts/models"
+	"github.com/edgexfoundry/device-sdk-go/v4/pkg/interfaces"
+	dsModels "github.com/edgexfoundry/device-sdk-go/v4/pkg/models"
+	"github.com/edgexfoundry/go-mod-core-contracts/v4/clients/logger"
+	"github.com/edgexfoundry/go-mod-core-contracts/v4/common"
+	"github.com/edgexfoundry/go-mod-core-contracts/v4/models"
 )
 
 var once sync.Once
@@ -26,21 +27,20 @@ type RandomDriver struct {
 	randomDevices sync.Map
 }
 
-func NewProtocolDriver() dsModels.ProtocolDriver {
+func NewProtocolDriver() interfaces.ProtocolDriver {
 	once.Do(func() {
 		driver = new(RandomDriver)
 	})
 	return driver
 }
 
-func (d *RandomDriver) DisconnectDevice(deviceName string, protocols map[string]models.ProtocolProperties) error {
-	d.lc.Info(fmt.Sprintf("RandomDriver.DisconnectDevice: sample-service driver is disconnecting to %s", deviceName))
+func (d *RandomDriver) Initialize(sdk interfaces.DeviceServiceSDK) error {
+	d.lc = sdk.LoggingClient()
+	d.asyncCh = sdk.AsyncValuesChannel()
 	return nil
 }
 
-func (d *RandomDriver) Initialize(lc logger.LoggingClient, asyncCh chan<- *dsModels.AsyncValues, deviceCh chan<- []dsModels.DiscoveredDevice) error {
-	d.lc = lc
-	d.asyncCh = asyncCh
+func (d *RandomDriver) Start() error {
 	return nil
 }
 
@@ -48,7 +48,6 @@ func (d *RandomDriver) HandleReadCommands(deviceName string, protocols map[strin
 	rd := d.retrieveRandomDevice(deviceName)
 
 	res = make([]*dsModels.CommandValue, len(reqs))
-	now := time.Now().UnixNano()
 
 	for i, req := range reqs {
 		t := req.Type
@@ -58,12 +57,15 @@ func (d *RandomDriver) HandleReadCommands(deviceName string, protocols map[strin
 		}
 		var cv *dsModels.CommandValue
 		switch t {
-		case dsModels.Int8:
-			cv, _ = dsModels.NewInt8Value(req.DeviceResourceName, now, int8(v))
-		case dsModels.Int16:
-			cv, _ = dsModels.NewInt16Value(req.DeviceResourceName, now, int16(v))
-		case dsModels.Int32:
-			cv, _ = dsModels.NewInt32Value(req.DeviceResourceName, now, int32(v))
+		case common.ValueTypeInt8:
+			cv, err = dsModels.NewCommandValue(req.DeviceResourceName, t, int8(v))
+		case common.ValueTypeInt16:
+			cv, err = dsModels.NewCommandValue(req.DeviceResourceName, t, int16(v))
+		case common.ValueTypeInt32:
+			cv, err = dsModels.NewCommandValue(req.DeviceResourceName, t, int32(v))
+		}
+		if err != nil {
+			return nil, err
 		}
 		res[i] = cv
 	}
@@ -170,5 +172,13 @@ func (d *RandomDriver) UpdateDevice(deviceName string, protocols map[string]mode
 
 func (d *RandomDriver) RemoveDevice(deviceName string, protocols map[string]models.ProtocolProperties) error {
 	d.lc.Debug(fmt.Sprintf("Device %s is removed", deviceName))
+	return nil
+}
+
+func (d *RandomDriver) Discover() error {
+	return fmt.Errorf("RandomDriver.Discover: device discovery is not supported")
+}
+
+func (d *RandomDriver) ValidateDevice(device models.Device) error {
 	return nil
 }
